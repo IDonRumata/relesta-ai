@@ -14,6 +14,8 @@ unsubscribe
 do not message me
 don't message me
 dont message me
+don't text me
+remove me
 please don't write
 stop writing
 spam
@@ -32,11 +34,13 @@ not interested
 not relevant
 no longer
 not anymore
+not looking anymore
 already bought
 =нет
 нет спасибо
 не интересно
 неинтересно
+не интересует
 не актуально
 неактуально
 уже купил

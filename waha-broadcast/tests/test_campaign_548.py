@@ -19,13 +19,14 @@ DUBAI = ZoneInfo("Asia/Dubai")
 def test_only_english_template_is_shipped_and_everyone_gets_it():
     assert set(TEMPLATES) == {"en"}
     text = TEMPLATES["en"]
-    assert "Are you still interested?" in text
-    assert 'reply "No"' in text
+    assert "rental income or property value growth?" in text
+    assert "I won't message you again" in text
+    assert "{name}" not in text
     assert "relesta" not in text.casefold()
     assert "[" not in text, "в шаблоне остались квадратные скобки-заготовки"
     for name, phone in (("Полина", "971501111111"), ("Ekaterina", "79161234567"), ("Ravi", "971501111111")):
         text = render_message(TEMPLATES, name, phone)
-        assert text.startswith("Hello!\n")
+        assert text.startswith("Hi👋\n")
         assert name not in text
 
 
@@ -57,6 +58,12 @@ def test_placeholder_names_become_a_plain_greeting():
 def test_not_relevant_replies():
     for text in ("Not relevant anymore", "No", "Нет", "Уже не актуально", "Already bought, thanks"):
         assert classify_reply(text, PHRASES) == "no", text
+    # Новый текст просит «just let me know», поэтому отказы приходят свободной фразой.
+    for text in ("I'm no longer interested", "I am not looking anymore", "Больше не интересует"):
+        assert classify_reply(text, PHRASES) == "no", text
+    for text in ("Rental income", "Property value growth", "Both"):
+        assert classify_reply(text, PHRASES) == "other", text
+    assert classify_reply("Please remove me", PHRASES) == "stop"
     for text in ("Yes, still relevant", "Да, актуально", "Актуально"):
         assert classify_reply(text, PHRASES) == "yes", text
     assert classify_reply("Stop writing me", PHRASES) == "stop"

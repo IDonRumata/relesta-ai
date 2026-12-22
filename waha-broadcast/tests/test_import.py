@@ -33,7 +33,7 @@ def test_lead_name_number_and_plus_string_collapse_to_one_contact(tmp_path):
     assert report.contacts == [("971501234567", "Amina Karim")]
     assert len(report.skipped) == 1
     assert report.conflicts == []
-    assert report.previews[0].startswith("Hello!\n")
+    assert report.previews[0].startswith("Hi👋\n")
 
     conn = connect(tmp_path / "broadcast.db")
     try:
