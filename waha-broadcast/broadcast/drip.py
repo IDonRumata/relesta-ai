@@ -34,6 +34,9 @@ from broadcast.locking import send_lock
 from broadcast.send import _deliver
 
 SLOT_JITTER = 0.15
+# Шлюз не ответил или ещё поднимается (например, после перезагрузки сервера). Это не проблема номера:
+# тик пропускаем, паузу не ставим. О долгом простое сообщает health.
+TRANSIENT_SESSION = frozenset({"", "STARTING"})
 
 
 @dataclass(frozen=True)
@@ -109,6 +112,17 @@ def cap_on(started_on: str | None, day: date, config: DripConfig, cap_limit: int
         maximum=config.max_cap,
         cap_limit=cap_limit,
     )
+
+
+def start_day_for_cap(day: date, cap: int, config: DripConfig) -> date:
+    """День старта, при котором потолок на day впервые доходит до cap. Дальше рост идёт как обычно."""
+    target = min(max(cap, config.start_cap), config.max_cap)
+    start = day
+    while cap_on(start.isoformat(), day, config, None) < target:
+        start -= timedelta(days=1)
+        if config.growth <= 1:
+            break
+    return start
 
 
 def reduced_cap(current: int, start: int) -> int:
@@ -310,7 +324,7 @@ def _run_locked(
                 if not state["session_ready"]:
                     set_session_ready(conn, 1)
                     state = get_warmup(conn)
-            elif state["session_ready"]:
+            elif status not in TRANSIENT_SESSION and state["session_ready"]:
                 _apply_pause(
                     conn,
                     state,

@@ -649,6 +649,15 @@ def resume_warmup(conn: sqlite3.Connection) -> bool:
         return cursor.rowcount == 1
 
 
+def restart_curve(conn: sqlite3.Connection, started_on: str) -> None:
+    """Продолжить рост с нового дня старта и снять сниженный предел."""
+    with transaction(conn):
+        conn.execute(
+            "UPDATE warmup_state SET started_on = ?, cap_limit = NULL, updated_at = ? WHERE id = 1",
+            (started_on, utcnow()),
+        )
+
+
 def reset_warmup(conn: sqlite3.Connection) -> bool:
     """Новый номер — новый прогрев: потолок снова с DRIP_START_CAP. Стоп-лист не трогаем."""
     with transaction(conn):

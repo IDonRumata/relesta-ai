@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from broadcast.alerts import alert_send_problems, run_health, state_path_for
 from broadcast.config import Settings, require_configured
@@ -14,9 +16,10 @@ from broadcast.db import (
     remove_stop,
     reset_warmup,
     resolve_lid,
+    restart_curve,
     resume_warmup,
 )
-from broadcast.drip import DripConfig, DripReport, run_drip
+from broadcast.drip import DripConfig, DripReport, run_drip, start_day_for_cap
 from broadcast.importer import import_workbook
 from broadcast.phones import lid_chat_id, normalize_phone
 from broadcast.remind import run_reminders
@@ -90,6 +93,11 @@ def main(argv: list[str] | None = None) -> int:
 
     drip_cmd = commands.add_parser("drip", help="Одно сообщение по прогреву или снять паузу")
     drip_cmd.add_argument("action", nargs="?", choices=("tick", "resume"), default="tick")
+    drip_cmd.add_argument(
+        "--cap",
+        type=int,
+        help="Для resume: продолжить рост с этого дневного потолка (если пауза была техническая)",
+    )
     drip_cmd.set_defaults(func=cmd_drip)
 
     remind_cmd = commands.add_parser("remind", help="Напомнить в Telegram об откликах без ответа")
@@ -193,7 +201,7 @@ def cmd_send(args) -> int:
 def cmd_drip(args) -> int:
     settings = Settings.from_env()
     if args.action == "resume":
-        return _cmd_resume(settings)
+        return _cmd_resume(settings, args.cap)
     if not settings.drip_enabled:
         print("DRIP_ENABLED выключен. Ничего не отправлено.")
         return 0
@@ -226,15 +234,22 @@ def cmd_drip(args) -> int:
     return 0
 
 
-def _cmd_resume(settings: Settings) -> int:
+def _cmd_resume(settings: Settings, cap: int | None = None) -> int:
     conn = connect(settings.database_path)
     try:
         cleared = resume_warmup(conn)
+        if cleared and cap is not None:
+            config = _drip_config(settings)
+            today = datetime.now(ZoneInfo(config.timezone)).date()
+            restart_curve(conn, start_day_for_cap(today, cap, config).isoformat())
         row = get_warmup(conn)
     finally:
         conn.close()
     if not cleared or row is None:
         print("Паузы не было.")
+        return 0
+    if cap is not None:
+        print(f"Пауза снята. Рост продолжается с потолка {cap} в день.")
         return 0
     print(f"Пауза снята. Потолок не выше {row['cap_limit']}. День старта не сброшен.")
     return 0
